@@ -1,0 +1,10 @@
+##gff-version 3
+chr1	ens	gene	101	250	.	+	.	ID=G1;gene_id=G1
+chr1	ens	transcript	101	250	.	+	.	ID=T1;Parent=G1;gene_id=G1;transcript_id=T1
+chr1	ens	exon	101	150	.	+	.	Parent=T1;gene_id=G1;transcript_id=T1;exon_number=1
+chr1	ens	exon	201	250	.	+	.	Parent=T1;gene_id=G1;transcript_id=T1;exon_number=2
+###
+chr1	ens	gene	1001	1200	.	-	.	ID=G2;gene_id=G2;gene_name=B
+chr1	ens	transcript	1001	1200	.	-	.	ID=T2;Parent=G2;gene_id=G2;transcript_id=T2;tag=basic,CCDS
+chr1	ens	exon	1001	1200	.	-	.	Parent=T2;gene_id=G2;transcript_id=T2
+###

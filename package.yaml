@@ -1,0 +1,12 @@
+name: convert
+library: bio
+version: 0.1.0
+homepage: null
+synopsis: Readers and writers of bioinformatics file formats
+description: Pure-morloc specification of FASTA, FASTQ, GFF3, GTF and BED readers and writers over bio's format-free types, and of the views from annotation entries to transcript models and genes. Implementations live in modules that import it.
+category: bioinformatics
+license: MIT
+author: "Zebulun Arendsee"
+maintainer: "z@morloc.io"
+github: null
+bug-reports: null

@@ -1,0 +1,25 @@
+--' Readers and writers of convert-rust, timed by run.sh
+module convert-bench-rust
+  ( ingestFasta
+  , ingestFastqPairs
+  , ingestGff3Entries
+  , ingestGtf
+  , writePairs
+  , writeModels
+  )
+
+import bio/bio
+import bio/convert
+import bio/convert-rust
+
+--' Convert GFF3 into a morloc stream file of annotation entries
+ingestGff3Entries :: CompressionLevel -> Str -> Str -> <IO> ()
+ingestGff3Entries level input output = ingest readGff3Entries level input output
+
+--' Write a morloc stream file of read pairs as two FASTQ files
+writePairs :: Str -> Str -> Str -> <IO> ()
+writePairs mlc out1 out2 = writeFastqPairs out1 out2 (loadSource mlc)
+
+--' Write a morloc stream file of annotation entries as GFF3
+writeModels :: Str -> Str -> <IO> ()
+writeModels input output = emit writeGff3Entries input output

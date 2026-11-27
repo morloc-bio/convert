@@ -1,0 +1,9 @@
+chr1	src	gene	101	300	.	-	.	gene_id "g1"; Name "Gene;One";
+chr1	src	mRNA	101	300	.	-	.	gene_id "g1"; transcript_id "t1";
+chr1	src	exon	101	150	.	-	.	gene_id "g1"; transcript_id "t1";
+chr1	src	exon	201	300	.	-	.	gene_id "g1"; transcript_id "t1";
+chr1	src	CDS	201	280	.	-	0	gene_id "g1"; transcript_id "t1";
+chr1	src	CDS	121	150	.	-	2	gene_id "g1"; transcript_id "t1";
+chr1	src	mRNA	101	250	.	-	.	gene_id "g1"; transcript_id "t2";
+chr1	src	exon	101	150	.	-	.	gene_id "g1"; transcript_id "t2";
+chr2	src	primer_binding_site	5	25	0.5	+	.	gene_id "p1";

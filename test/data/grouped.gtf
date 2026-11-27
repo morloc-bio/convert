@@ -1,0 +1,5 @@
+chrA	.	exon	3	6	.	+	.	gene_id "g1"; transcript_id "t1";
+chrA	.	transcript	3	14	.	+	.	gene_id "g1"; transcript_id "t1";
+chrA	.	exon	11	14	.	+	.	gene_id "g1"; transcript_id "t1";
+chrA	.	exon	5	9	.	+	.	gene_id "g2"; transcript_id "t2";
+chrB	.	exon	1	4	.	-	.	gene_id "g3"; transcript_id "t3";

@@ -1,0 +1,12 @@
+chrA	src1	gene	1	40	.	+	.	gene_id "g1"; gene_name "One";
+chrA	src2	transcript	3	30	.	+	.	gene_id "g1"; transcript_id "t1";
+chrA	src3	exon	3	6	.	+	.	gene_id "g1"; transcript_id "t1";
+chrA	src3	exon	11	30	.	+	.	gene_id "g1"; transcript_id "t1";
+chrA	src4	exon	5	9	.	+	.	gene_id "g1"; transcript_id "t1b";
+chrA	src5	start_codon	3	5	.	+	.	gene_id "g1";
+chrA	src1	gene	50	60	.	+	.	gene_id "g2";
+chrA	src6	gene	70	90	.	-	.	gene_id "g3"; transcript_id "t3";
+chrA	src6	exon	70	80	.	-	.	gene_id "g3"; transcript_id "t3";
+chrB	src7	transcript	1	10	.	-	.	gene_id "g4"; transcript_id "t4";
+chrB	src7	exon	1	10	.	-	.	gene_id "g4"; transcript_id "t4";
+off	src8	exon	1	5	.	+	.	gene_id "g5"; transcript_id "t5";

@@ -1,0 +1,6 @@
+*.log
+*.out
+*-build/
+bench/work/
+bench/convert-bench-*
+bench/*-bench

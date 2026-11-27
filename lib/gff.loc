@@ -1,0 +1,354 @@
+module (*)
+
+--' What a gene line of a GFF3 or GTF states
+record GffGeneAnn where
+  --' Sequence name
+  seqid :: Str
+  --' ID
+  id :: Str
+  --' Feature type
+  kind :: Str
+  --' Source
+  origin :: Str
+  --' Attributes in GFF3 syntax
+  attrs :: Str
+
+--' What a transcript line of a GFF3 or GTF states
+record GffTxAnn where
+  --' ID; "" when the gene has no transcript line
+  --'
+  --' As in bacterial and organelle annotations, whose CDS lines sit directly
+  --' under the gene; its exons are then the CDS lines.
+  id :: Str
+  --' Feature type
+  kind :: Str
+  --' Source
+  origin :: Str
+  --' Attributes in GFF3 syntax
+  attrs :: Str
+
+--' A standard gene read from a GFF3 or GTF
+--'
+--' The coding region's annotation is the CDS lines' ID ("" when they have
+--' none). Exon and CDS attributes other than that ID are not kept, nor
+--' whether a GTF wrote the gene and transcript lines.
+type GffGene = Gene GffGeneAnn GffTxAnn Str
+
+--' One top-level entry of an annotation
+--'
+--' Standard genes are stored in the compact model; genes that break it keep
+--' their full tree and the reasons; anything that is not gene-shaped is kept
+--' as a tree.
+data GffEntry
+  = SimpleCodingGene GffGene
+  | SimpleNonCodingGene GffGene
+  | ComplexCodingGene Complexity (Root Str GffNode)
+  | ComplexNonCodingGene Complexity (Root Str GffNode)
+  | OtherFeature (Root Str GffNode)
+
+--' One line of a GTF as written
+--'
+--' The data a GTF holds before it is read as trees.
+record GtfLine where
+  --' Sequence name
+  seqid :: Str
+  --' Source
+  origin :: Str
+  --' Feature type
+  kind :: Str
+  --' Bases and strand
+  part :: Segment
+  --' Score, if any
+  score :: ?Real
+  --' Phase
+  phase :: Phase
+  --' Attributes in GFF3 syntax (as `GffNode.attrs`)
+  attrs :: Str
+
+--' A GFF3 or GTF node as the file states it
+--'
+--' The node carries no interpretation. A feature written on several lines
+--' under one ID has one score and phase per line, parallel to its `parts`.
+record GffNode where
+  --' Feature type (column 3)
+  kind :: Str
+  --' Source (column 2)
+  origin :: Str
+  --' ID, or "" for a feature without one
+  id :: Str
+  --' Attributes in GFF3 syntax, without ID and Parent
+  --'
+  --' `key=value,value;...`, percent-encoded. The tree holds ID and Parent;
+  --' a GTF's attributes are converted to this syntax.
+  attrs :: Str
+  --' Score per line; empty when every line's score is '.'
+  scores :: [?Real]
+  --' Phase per line; empty when every line's phase is '.'
+  phases :: [Phase]
+  --' Made by the reader because the file implied it
+  --'
+  --' Such as the gene and transcript lines a GTF omits.
+  created :: Bool
+
+--' An annotation exactly as a GFF3 or GTF file states it
+type GffAnnotation = Annotation Str GffNode
+
+--' Why a gene does not follow the standard model
+--'
+--' Each flag is a check the reader made; a gene is standard when all are
+--' false.
+record Complexity where
+  --' Features on more than one strand (trans-splicing)
+  mixedStrand :: Bool
+  --' The gene, a transcript or an exon written as disjoint lines
+  splitFeature :: Bool
+  --' A transcript with no exon lines
+  missingExons :: Bool
+  --' A transcript with overlapping exons
+  overlappingExons :: Bool
+  --' A transcript line that does not span exactly its exons
+  spanMismatch :: Bool
+  --' A transcript with more than one CDS
+  multipleCds :: Bool
+  --' CDS lines that are not the exons clipped to one coding range
+  cdsNotInExons :: Bool
+  --' A CDS phase that does not follow from the first phase
+  --'
+  --' The phases follow from the first phase and the lengths.
+  phaseShift :: Bool
+  --' UTR or codon lines not implied by the exons and CDS
+  underivedLines :: Bool
+  --' Children other than exons, CDS, UTRs and codons
+  --'
+  --' Or deeper nesting.
+  extraChildren :: Bool
+  --' Columns the model does not keep
+  --'
+  --' A score, a phase outside a CDS other than a codon's phases from 0, or
+  --' an exon, CDS or UTR line whose source differs from its transcript's.
+  extraColumns :: Bool
+  --' A transcript line without an ID
+  --'
+  --' An empty ID means "no transcript line".
+  anonymousTranscript :: Bool
+
+
+import root
+import stream
+import bio/bio
+
+-- Annotation entries
+---------------------
+
+--' Classify a tree as an annotation entry
+gffEntry :: Root Str GffNode -> GffEntry
+
+--' The tree of an annotation entry
+--'
+--' A standard gene is expanded into the lines a GFF3 writes for it: gene,
+--' transcripts, exons, CDS and UTRs.
+entryRoot :: GffEntry -> Root Str GffNode
+
+--' The sequence an entry lies on
+entrySeq :: GffEntry -> Str
+
+--' The transcript models of an entry, named by transcript ID
+--'
+--' A standard gene's transcripts are its `transcripts`. In a tree, a
+--' transcript is the root, or a child of the root, that has `exon`
+--' children, or `CDS` children but no `exon` ones; its exons are those
+--' children's parts (the `CDS` parts when it has no exons) and its coding
+--' region the parts of its `CDS` children.
+--' A transcript is named by its ID, by its gene's ID when it is the gene
+--' itself, and `gene:k` (its position in the gene) when it has no ID.
+--' Transcripts on mixed or unknown strands are errors rather than being
+--' dropped.
+entryTxModels ::
+  --' Index of the entry's sequence (`mapping.dst`, `seqIndices`)
+  Int ->
+  GffEntry ->
+  [TxModel Str]
+
+--' A tree's gene: its ID, name, biotype and transcripts
+--'
+--' Transcripts are those `entryTxModels` finds, named the same way. The
+--' name (`gene_name`, `Name`) and biotype (`gene_biotype`, `gene_type`,
+--' `biotype`) are looked up on the gene, then its transcripts, then their
+--' children: a GTF without gene and transcript lines states them only on
+--' its exon lines. Nothing for a tree without transcripts.
+gffGeneInfo :: Root Str GffNode -> ?GeneInfo
+
+
+-- GFF3 and GTF
+---------------
+--
+-- GFF3 and GTF describe the same trees, so each format is a tag on the tree
+-- (`Gff3 (Root Str GffNode)`), implemented natively. The readers and writers
+-- below are those instances at the untagged trees, and at annotation entries
+-- (`gffEntry`, `entryRoot`). Gene and transcript nodes a GTF implies but
+-- does not write are created on read, with `created = True`. Readers accept
+-- gzip transparently.
+
+--' A value read from or written as GFF3
+newtype Gff3 a = a deriving (Packable)
+
+--' A value read from or written as GTF
+newtype Gtf a = a deriving (Packable)
+
+instance StreamFormattable (Gff3 (Root Str GffNode))
+
+instance StreamFormattable (Gtf (Root Str GffNode))
+
+--' Read GFF3 as trees (plain or gzip)
+readGff3 :: Reader (Root Str GffNode)
+readGff3 path = unpackReader (readFormat :: Reader (Gff3 (Root Str GffNode))) path
+
+--' Write trees as GFF3, gzip when the path ends in ".gz"
+writeGff3 :: Writer (Root Str GffNode)
+writeGff3 path = packWriter (writeFormat :: Writer (Gff3 (Root Str GffNode))) path
+
+--' Read GTF as trees (plain or gzip)
+readGtf :: Reader (Root Str GffNode)
+readGtf path = unpackReader (readFormat :: Reader (Gtf (Root Str GffNode))) path
+
+--' Write trees as GTF, gzip when the path ends in ".gz"
+--'
+--' Nodes the reader created are not written.
+writeGtf :: Writer (Root Str GffNode)
+writeGtf path = packWriter (writeFormat :: Writer (Gtf (Root Str GffNode))) path
+
+--' Read GFF3 as annotation entries
+readGff3Entries :: Reader GffEntry
+readGff3Entries path = mapReader (map gffEntry) readGff3 path
+
+--' Write annotation entries as GFF3
+writeGff3Entries :: Writer GffEntry
+writeGff3Entries path = comapWriter (map entryRoot) writeGff3 path
+
+--' Read GTF as annotation entries
+readGtfEntries :: Reader GffEntry
+readGtfEntries path = mapReader (map gffEntry) readGtf path
+
+--' Write annotation entries as GTF
+writeGtfEntries :: Writer GffEntry
+writeGtfEntries path = comapWriter (map entryRoot) writeGtf path
+
+--' Convert a GFF3 file into a stream file of annotation entries
+ingestGff3 ::
+  CompressionLevel ->
+  --' GFF3 file (plain or gzip)
+  --' @check.path r
+  Str ->
+  --' Output stream file
+  --' @check.path w
+  Str ->
+  <IO> ()
+ingestGff3 level input output = ingest readGff3Entries level input output
+
+--' The values of an attribute in an attribute column
+--'
+--' Decoded; empty when the key is absent.
+attrValues ::
+  --' Attribute key
+  Str ->
+  --' Attribute column in GFF3 syntax (`GffNode.attrs`)
+  Str ->
+  [Str]
+
+--' GFF3 text of a batch
+--'
+--' The header is written at offset 0, and IDs generated for parents without
+--' one include the offset, so separately formatted batches never collide.
+formatGff3 ::
+  --' Element offset of the batch in its stream
+  Int ->
+  [Root Str GffNode] ->
+  Str
+
+--' GTF text
+--'
+--' Nodes the reader created are not written.
+formatGtf :: [Root Str GffNode] -> Str
+
+--' GFF3 text of annotation entries
+--'
+--' See `formatGff3`.
+formatGffEntries ::
+  --' Element offset of the batch in its stream
+  Int ->
+  [GffEntry] ->
+  Str
+formatGffEntries offset xs = formatGff3 offset (map entryRoot xs)
+
+--' GTF text of annotation entries
+formatGtfEntries :: [GffEntry] -> Str
+formatGtfEntries xs = formatGtf (map entryRoot xs)
+
+
+-- GTF lines
+------------
+--
+-- A GTF's trees can only be built from the whole file, so a pipeline keeps
+-- the lines (`ingest readGtfLines`) and builds trees where it needs them.
+
+--' Read the lines of a GTF (plain or gzip)
+readGtfLines ::
+  --' GTF file (plain or gzip)
+  --' @check.path r
+  Str ->
+  Sink GtfLine ->
+  <IO> ()
+
+--' Convert a GTF file into a stream file of its lines
+ingestGtf ::
+  CompressionLevel ->
+  --' GTF file (plain or gzip)
+  --' @check.path r
+  Str ->
+  --' Output stream file
+  --' @check.path w
+  Str ->
+  <IO> ()
+ingestGtf level input output = ingest readGtfLines level input output
+
+--' The trees of a GTF's lines, as `readGtf` reads them
+gtfTrees :: [GtfLine] -> [Root Str GffNode]
+
+--' The GTF lines nf-core's gtffilter keeps
+--'
+--' Those on the named sequences and, when the flag is set, with a non-empty
+--' transcript_id.
+filterGtfLines ::
+  --' Names of the sequences to keep
+  [Str] ->
+  --' Keep only lines with a non-empty transcript_id
+  Bool ->
+  [GtfLine] ->
+  [GtfLine]
+
+--' Read the trees of the GTF lines nf-core's gtffilter keeps
+--'
+--' Lines on the named sequences and, when the flag is set, with a non-empty
+--' transcript_id. Gene lines carry no transcript_id, so with the flag their
+--' nodes are created from the transcripts (`created = True`).
+readGtfFiltered ::
+  --' Names of the sequences to keep
+  [Str] ->
+  --' Keep only lines with a non-empty transcript_id
+  Bool ->
+  --' GTF file (plain or gzip)
+  --' @check.path r
+  Str ->
+  Sink (Root Str GffNode) ->
+  <IO> ()
+
+--' Read the entries of a filtered GTF
+--'
+--' See `readGtfFiltered`.
+readGtfFilteredEntries ::
+  --' Names of the sequences to keep
+  [Str] ->
+  --' Keep only lines with a non-empty transcript_id
+  Bool ->
+  Reader GffEntry
+readGtfFilteredEntries names check = mapReader (map gffEntry) (readGtfFiltered names check)

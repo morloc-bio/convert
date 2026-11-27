@@ -1,0 +1,98 @@
+##gff-version 3
+chr1	src	gene	1001	2000	.	+	.	ID=g1;Name=Gene%3BOne;biotype=protein_coding
+chr1	src	mRNA	1001	2000	.	+	.	ID=t1;Parent=g1;biotype=protein_coding
+chr1	src	five_prime_UTR	1001	1100	.	+	.	Parent=t1
+chr1	src	exon	1001	1200	.	+	.	ID=e1;Parent=t1,t2;rank=1
+chr1	src	CDS	1101	1200	.	+	0	ID=c1;Parent=t1;protein_id=P1
+chr1	src	exon	1501	2000	.	+	.	Parent=t1;rank=2
+chr1	src	CDS	1501	1650	.	+	2	ID=c1;Parent=t1;protein_id=P1
+chr1	src	three_prime_UTR	1651	2000	.	+	.	Parent=t1
+chr1	src	lnc_RNA	1001	1800	.	+	.	ID=t2;Parent=g1
+chr1	src	exon	1501	1800	.	+	.	Parent=t2
+###
+chr1	src	ncRNA_gene	3001	3500	.	-	.	ID=g2
+chr1	src	lnc_RNA	3001	3500	.	-	.	ID=t3;Parent=g2
+chr1	src	exon	3401	3500	.	-	.	Parent=t3
+chr1	src	exon	3001	3100	.	-	.	Parent=t3
+###
+chr1	RefSeq	gene	4001	4500	.	-	.	ID=g3
+chr1	RefSeq	CDS	4301	4500	.	-	0	ID=c3;Parent=g3
+chr1	RefSeq	CDS	4001	4100	.	-	1	ID=c3;Parent=g3
+###
+chr1	src	gene	5001	5600	.	+	.	ID=g4
+chr1	src	lnc_RNA	5001	5600	.	+	.	ID=t4;Parent=g4
+chr1	src	exon	5001	5100	.	+	.	Parent=t4
+chr1	src	exon	5501	5600	.	-	.	Parent=t4
+###
+chr1	src	gene	6001	7000	.	+	.	ID=g5
+chr1	src	mRNA	6001	7000	.	+	.	ID=t5;Parent=g5
+chr1	src	exon	6001	6300	.	+	.	Parent=t5
+chr1	src	exon	6701	7000	.	+	.	Parent=t5
+chr1	src	CDS	6101	6300	.	+	0	ID=c5;Parent=t5
+chr1	src	CDS	6701	6900	.	+	0	ID=c5;Parent=t5
+###
+chr1	src	gene	8001	9000	.	+	.	ID=g6
+chr1	src	mRNA	8001	9000	.	+	.	ID=t6;Parent=g6
+chr1	src	exon	8001	8300	.	+	.	Parent=t6
+chr1	src	exon	8701	9000	.	+	.	Parent=t6
+chr1	src	CDS	8101	8400	.	+	0	ID=c6;Parent=t6
+chr1	src	CDS	8701	8800	.	+	0	ID=c6;Parent=t6
+###
+chr1	src	gene	10001	11000	.	+	.	ID=g7
+chr1	src	mRNA	10001	11000	.	+	.	ID=t7;Parent=g7
+chr1	src	exon	10001	10300	.	+	.	Parent=t7
+chr1	src	exon	10701	11000	.	+	.	Parent=t7
+chr1	src	CDS	10101	10300	.	+	0	ID=c7;Parent=t7
+chr1	src	CDS	10701	10900	.	+	1	ID=c7;Parent=t7
+chr1	src	five_prime_UTR	10001	10050	.	+	.	Parent=t7
+chr1	src	three_prime_UTR	10901	11000	.	+	.	Parent=t7
+###
+chr1	src	gene	12001	12500	.	+	.	ID=g8
+chr1	src	gene	12601	13000	.	+	.	ID=g8
+chr1	src	lnc_RNA	12001	13000	.	+	.	ID=t8;Parent=g8
+chr1	src	exon	12001	12500	.	+	.	Parent=t8
+chr1	src	exon	12601	13000	.	+	.	Parent=t8
+###
+chr1	src	gene	14001	15000	.	+	.	ID=g9
+chr1	src	mRNA	14001	15000	.	+	.	ID=t9;Parent=g9
+chr1	src	exon	14001	15000	.	+	.	Parent=t9
+chr1	src	CDS	14101	14400	.	+	0	ID=c9a;Parent=t9
+chr1	src	CDS	14501	14700	.	+	0	ID=c9b;Parent=t9
+###
+chr1	src	gene	16001	17000	.	+	.	ID=g10
+chr1	src	lnc_RNA	16001	17000	.	+	.	ID=t10;Parent=g10
+chr1	src	exon	16001	16500	.	+	.	Parent=t10
+chr1	src	exon	16401	17000	.	+	.	Parent=t10
+###
+chr1	src	gene	18001	18500	.	+	.	ID=g11
+chr1	src	mRNA	18001	18500	.	+	.	ID=t11;Parent=g11
+chr1	src	CDS	18001	18500	.	+	0	ID=c11;Parent=t11
+###
+chr1	src	gene	19001	20000	.	+	.	ID=g12
+chr1	src	lnc_RNA	19001	20000	.	+	.	ID=t12;Parent=g12
+chr1	src	exon	19101	19500	.	+	.	Parent=t12
+chr1	src	exon	19601	20000	.	+	.	Parent=t12
+###
+chr1	src	gene	21001	21500	.	+	.	ID=g13
+chr1	src	lnc_RNA	21001	21500	.	+	.	ID=t13;Parent=g13
+chr1	src	exon	21001	21500	.	+	.	Parent=t13
+chr1	src	polyA_signal_sequence	21480	21485	.	+	.	Parent=t13
+###
+chr1	src	gene	22001	22500	.	+	.	ID=g14
+chr1	src	lnc_RNA	22001	22500	.	+	.	ID=t14;Parent=g14
+chr1	src	exon	22001	22500	5	+	.	Parent=t14
+###
+chr1	src	gene	30001	30500	.	+	.	ID=g15
+chr1	src	mRNA	30001	30500	.	+	.	ID=t15;Parent=g15
+chr1	src	exon	30001	30100	.	+	.	ID=exon:t15:1;Parent=t15
+chr1	src	exon	30201	30500	.	+	.	ID=exon:t15:2;Parent=t15
+chr1	src	CDS	30099	30100	.	+	0	ID=c15;Parent=t15
+chr1	src	CDS	30201	30400	.	+	1	ID=c15;Parent=t15
+chr1	src	start_codon	30099	30100	.	+	0	ID=start:t15;Parent=t15
+chr1	src	start_codon	30201	30201	.	+	1	ID=start:t15;Parent=t15
+chr1	src	stop_codon	30401	30403	.	+	0	ID=stop:t15;Parent=t15
+chr1	src	five_prime_UTR	30001	30098	.	+	.	ID=UTR5:t15;Parent=t15
+chr1	src	three_prime_UTR	30401	30500	.	+	.	ID=UTR3:t15;Parent=t15
+###
+chr2	src	region	1	5000	.	.	.	ID=r1;Name=contig
+###

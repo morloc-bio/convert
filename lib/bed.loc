@@ -1,0 +1,138 @@
+module (*)
+
+import root
+import stream
+import bio/bio
+
+-- BED types
+--
+-- Three fixed widths. A reader of width N needs at least N columns and
+-- ignores any past N, so BED12 can be read as BED6 or BED3.
+
+--' A BED3 line: bases [start, end) of `chrom`
+record Bed3 where
+  --' Sequence name
+  chrom :: Str
+  --' First base, 0-based
+  start :: U64
+  --' One past the last base
+  end :: U64
+
+--' A BED6 line
+record Bed6 where
+  --' Sequence name
+  chrom :: Str
+  --' First base, 0-based
+  start :: U64
+  --' One past the last base
+  end :: U64
+  --' Name; a '.' name is the string "."
+  name :: Str
+  --' Score; a '.' score is NaN
+  score :: Real
+  --' Strand; a '.' strand is `Unstranded`
+  strand :: Strand
+
+--' A BED12 line
+record Bed12 where
+  --' Sequence name
+  chrom :: Str
+  --' First base, 0-based
+  start :: U64
+  --' One past the last base
+  end :: U64
+  --' Name; a '.' name is the string "."
+  name :: Str
+  --' Score; a '.' score is NaN
+  score :: Real
+  --' Strand; a '.' strand is `Unstranded`
+  strand :: Strand
+  --' Start of the thick part; `thickStart == thickEnd` means none
+  thickStart :: U64
+  --' End of the thick part
+  thickEnd :: U64
+  --' itemRgb; (False, 0, 0, 0) for an itemRgb of "0"
+  rgb :: (Bool, U8, U8, U8)
+  --' Absolute [start, end) blocks in ascending order
+  --'
+  --' The first starts at `start` and the last ends at `end`.
+  blocks :: [(U64, U64)]
+
+
+--' A value read from or written as BED
+newtype Bed a = a deriving (Packable)
+
+instance StreamFormattable (Bed Bed3)
+
+instance StreamFormattable (Bed Bed6)
+
+instance StreamFormattable (Bed Bed12)
+
+--' Read BED as BED3: the first 3 columns
+readBed3 :: Reader Bed3
+readBed3 path = unpackReader (readFormat :: Reader (Bed Bed3)) path
+
+--' Read BED as BED6: the first 6 columns
+readBed6 :: Reader Bed6
+readBed6 path = unpackReader (readFormat :: Reader (Bed Bed6)) path
+
+--' Read BED as BED12: the first 12 columns
+readBed12 :: Reader Bed12
+readBed12 path = unpackReader (readFormat :: Reader (Bed Bed12)) path
+
+--' Write BED3
+writeBed3 :: Writer Bed3
+writeBed3 path = packWriter (writeFormat :: Writer (Bed Bed3)) path
+
+--' Write BED6
+writeBed6 :: Writer Bed6
+writeBed6 path = packWriter (writeFormat :: Writer (Bed Bed6)) path
+
+--' Write BED12
+writeBed12 :: Writer Bed12
+writeBed12 path = packWriter (writeFormat :: Writer (Bed Bed12)) path
+
+--' Convert a BED file into a stream file of BED3 records
+ingestBed3 ::
+  CompressionLevel ->
+  --' BED file (plain or gzip)
+  --' @check.path r
+  Str ->
+  --' Output stream file
+  --' @check.path w
+  Str ->
+  <IO> ()
+ingestBed3 level input output = ingest readBed3 level input output
+
+--' Convert a BED file into a stream file of BED6 records
+ingestBed6 ::
+  CompressionLevel ->
+  --' BED file (plain or gzip)
+  --' @check.path r
+  Str ->
+  --' Output stream file
+  --' @check.path w
+  Str ->
+  <IO> ()
+ingestBed6 level input output = ingest readBed6 level input output
+
+--' Convert a BED file into a stream file of BED12 records
+ingestBed12 ::
+  CompressionLevel ->
+  --' BED file (plain or gzip)
+  --' @check.path r
+  Str ->
+  --' Output stream file
+  --' @check.path w
+  Str ->
+  <IO> ()
+ingestBed12 level input output = ingest readBed12 level input output
+
+--' BED3 text
+formatBed3 :: [Bed3] -> Str
+
+--' BED6 text
+formatBed6 :: [Bed6] -> Str
+
+--' BED12 text
+formatBed12 :: [Bed12] -> Str

@@ -1,0 +1,20 @@
+--' Readers and writers of bioinformatics file formats
+--'
+--' FASTA, FASTQ, GFF3, GTF and BED, read into and written from bio's
+--' format-free types. Each format is a `StreamFormattable` tag (`Fasta
+--' NamedSeq`), and `readFasta`, `writeFasta` and the like are its reader and
+--' writer at the untagged type, for `ingest`, `emit` and `convert` from the
+--' `stream` module. Format-specific records (`GffNode`, `GtfLine`, the BED
+--' records) and the views that turn them into bio's types
+--' (`entryTxModels`, `gffGeneInfo`) live here too. Implementations:
+--' convert-rust, convert-cpp.
+module convert (*)
+
+import root
+import vector
+import stream
+import bio/bio
+import .lib.text
+import .lib.fasta
+import .lib.gff
+import .lib.bed

@@ -1,0 +1,3 @@
+chr1	src	exon	101	200	.	+	.	gene_id "gA"; transcript_id ""; gene_name "Anon";
+chr1	src	exon	301	400	.	+	.	gene_id "gA"; transcript_id "tA";
+chr1	src	exon	501	600	.	+	.	gene_id "gA"; transcript_id "";

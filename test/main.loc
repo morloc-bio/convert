@@ -1,0 +1,282 @@
+--' The convert test suite
+--'
+--' It runs against whichever implementation module is imported alongside it.
+--' Readers and writers are checked by round trips and cross-format
+--' conversions against files in expected/; the views from annotation entries
+--' by the names and genes they give.
+module convert.test (test, testReference)
+
+import root
+import bio/bio
+import bio/convert
+
+type Py => Unit = "None"
+type Py => Int = "int"
+type Py => Str = "str"
+type Py => Bool = "bool"
+type Py => U8 = "int"
+type Py => U64 = "int"
+type Py => (List a) = "list" a
+type Py => (Tuple2 a b) = "tuple" a b
+type Py => (Tuple3 a b c) = "tuple" a b c
+
+-- Python forms of the bio types the test values use. The typechecker
+-- needs a concrete type for a binding in every pool that may hold it, even
+-- one that only passes it along; the comparisons themselves are on strings.
+type Py => (Vector (n :: Nat) a) = "list" n a
+type Py => Genome = "object"
+type Py => Transcript = "object"
+type Py => Real = "float"
+
+source Py from "convert-test.py"
+  ( "dataPath"
+  , "expectedPath"
+  , "makeOutDir"
+  , "joinPath"
+  , "dataText"
+  , "testFile"
+  , "testText"
+  , "testTrue"
+  , "testMissing"
+  , "printMsg"
+  , "printResult"
+  , "readOut"
+  , "present"
+  )
+
+dataPath :: Str -> Str
+expectedPath :: Str -> Str
+makeOutDir :: <IO> Str
+joinPath :: Str -> Str -> Str
+dataText :: Str -> <IO> Str
+testFile :: Str -> Str -> Str -> (Int, Int) -> <IO> (Int, Int)
+testText :: Str -> Str -> Str -> (Int, Int) -> <IO> (Int, Int)
+testTrue :: Str -> Bool -> (Int, Int) -> <IO> (Int, Int)
+testMissing :: Str -> Str -> (Int, Int) -> <IO> (Int, Int)
+printMsg :: Str -> <IO> ()
+printResult :: (Int, Int) -> <IO> Bool
+readOut :: Str -> <IO> Str
+present :: [?GeneInfo] -> [GeneInfo]
+
+isErr :: Try Str a -> Bool
+isErr r = match r
+  | (Err _) = True
+  | (Ok _) = False
+
+noFlags :: Complexity
+noFlags =
+  { mixedStrand = False, splitFeature = False, missingExons = False, overlappingExons = False
+  , spanMismatch = False, multipleCds = False, cdsNotInExons = False, phaseShift = False
+  , underivedLines = False, extraChildren = False, extraColumns = False, anonymousTranscript = False
+  }
+
+-- An entry's category, id and complexity flags.
+entryTag :: GffEntry -> (Str, Str, Complexity)
+entryTag e = match e
+  | (SimpleCodingGene g) = ("SimpleCoding", .ann.id g, noFlags)
+  | (SimpleNonCodingGene g) = ("SimpleNonCoding", .ann.id g, noFlags)
+  | (ComplexCodingGene c r) = ("ComplexCoding", .feature.ann.id r, c)
+  | (ComplexNonCodingGene c r) = ("ComplexNonCoding", .feature.ann.id r, c)
+  | (OtherFeature r) = ("Other", .feature.ann.id r, noFlags)
+
+-- The transcript models of entries, with their sequences indexed by name.
+models :: [Str] -> [GffEntry] -> [TxModel Str]
+models names es = concat (zipWith entryTxModels (seqIndices names (map entrySeq es)) es)
+
+-- Gene rows of trees, without the trees that have no transcripts.
+geneRows :: [Root Str GffNode] -> [GeneInfo]
+geneRows rs = present (map gffGeneInfo rs)
+
+test :: <IO> Bool
+test = do
+  d <- makeOutDir
+  printMsg "FASTA and FASTQ"
+  convert readFasta writeFasta (dataPath "a.fa.gz") (joinPath d "a.fa.gz")
+  c1 <- testFile "FASTA round trip, gzip in and out" (joinPath d "a.fa.gz") "a.fa" (0, 0)
+  writeFastq (joinPath d "r1.fq") (readFastq (dataPath "r1.fq"))
+  c2 <- testFile "FASTQ round trip" (joinPath d "r1.fq") "r1.fq" c1
+  writeFastqPairs (joinPath d "p1.fq") (joinPath d "p2.fq")
+    (readFastqPairs (dataPath "r1.fq") (dataPath "r2.fq"))
+  c3 <- testFile "paired FASTQ round trip, mate 1" (joinPath d "p1.fq") "p1.fq" c2
+  c4 <- testFile "paired FASTQ round trip, mate 2" (joinPath d "p2.fq") "p2.fq" c3
+  writeFasta (joinPath d "fromfq.fa") (mapSource (map readBases) (readFastq (dataPath "r1.fq")))
+  c4a <- testFile "mapSource converts FASTQ to FASTA" (joinPath d "fromfq.fa") "fromfq.fa" c4
+  nb <- foldSource (\n xs -> n + sum (map (\e -> length (.bases e)) xs)) 0 (readFasta (dataPath "a.fa"))
+  c4b <- testTrue "foldSource counts 22 bases in a.fa" (nb == 22) c4a
+  roots <- collectSource (readGff3 (dataPath "a.gff3"))
+  c4c <- testTrue "collectSource gathers the 2 trees of a.gff3" (length roots == 2) c4b
+
+  printMsg "Formatters and morloc stream files"
+  ingest readFasta 3 (dataPath "a.fa") (joinPath d "a.mlc")
+  emit (textWriter formatFasta) (joinPath d "a.mlc") (joinPath d "a-from-mlc.fa")
+  c4d0 <- testFile "FASTA through a zstd morloc stream file and formatFasta"
+    (joinPath d "a-from-mlc.fa") "a.fa" c4c
+  emit writeFasta (joinPath d "a.mlc") (joinPath d "a-emit.fa")
+  c4d <- testFile "emit writes a morloc stream file as FASTA" (joinPath d "a-emit.fa") "a.fa" c4d0
+  saveSource 0 (joinPath d "g.mlc") (readGff3 (dataPath "a.gff3"))
+  resetFile (joinPath d "g.gff3")
+  loadSource (joinPath d "g.mlc") (\xs -> appendText (joinPath d "g.gff3") (formatGff3 0 xs))
+  c4e <- testFile "formatGff3 matches the GFF3 writer" (joinPath d "g.gff3") "a.gff3" c4d
+  resetFile (joinPath d "b.bed.gz")
+  readBed12 (dataPath "b.bed") (\xs -> appendText (joinPath d "b.bed.gz") (formatBed12 xs))
+  c4f <- testFile "formatBed12 appended as gzip matches the BED12 writer"
+    (joinPath d "b.bed.gz") "b12.bed" c4e
+
+  saveSource 0 (joinPath d "b.mlc") (readBed12 (dataPath "b.bed"))
+  resetFile (joinPath d "b12m.bed")
+  loadSource (joinPath d "b.mlc") (\xs -> appendText (joinPath d "b12m.bed") (formatBed12 xs))
+  c4g <- testFile "BED12 through a morloc stream file keeps '.' scores and itemRgb"
+    (joinPath d "b12m.bed") "b12.bed" c4f
+
+  printMsg "BED, GFF3 and GTF"
+  writeBed12 (joinPath d "b12.bed") (readBed12 (dataPath "b.bed"))
+  c5a <- testFile "BED12 round trip drops columns past 12" (joinPath d "b12.bed") "b12.bed" c4g
+  writeBed6 (joinPath d "b6.bed") (readBed6 (dataPath "b.bed"))
+  c5b <- testFile "BED12 read as BED6" (joinPath d "b6.bed") "b6.bed" c5a
+  writeBed3 (joinPath d "b3.bed") (readBed3 (dataPath "b.bed"))
+  c5c <- testFile "BED12 read as BED3" (joinPath d "b3.bed") "b3.bed" c5b
+  writeBed3 (joinPath d "a3.bed") (readBed3 (dataPath "a.bed"))
+  c5d <- testFile "mixed BED3, BED6 and BED12 read as BED3" (joinPath d "a3.bed") "a3.bed" c5c
+  r0 <- @try (do
+    writeBed6 (joinPath d "a6.bed") (readBed6 (dataPath "a.bed")))
+  c5e <- testTrue "BED6 reader rejects a 3-column line" (isErr r0) c5d
+  r00 <- @try (do
+    writeBed12 (joinPath d "bad12.bed") (readBed12 (dataPath "bad-blocks.bed")))
+  c5 <- testTrue "BED12 reader rejects blocks that stop short of chromEnd" (isErr r00) c5e
+  writeGff3 (joinPath d "a.gff3") (readGff3 (dataPath "a.gff3"))
+  c6 <- testFile "GFF3 round trip" (joinPath d "a.gff3") "a.gff3" c5
+  writeGtf (joinPath d "a.gtf") (readGtf (dataPath "a.gtf"))
+  c7 <- testFile "GTF round trip" (joinPath d "a.gtf") "a.gtf" c6
+  writeGff3 (joinPath d "fromgtf.gff3") (readGtf (dataPath "a.gtf"))
+  c8 <- testFile "GTF to GFF3 shows created gene and transcript nodes"
+    (joinPath d "fromgtf.gff3") "fromgtf.gff3" c7
+  writeGtf (joinPath d "fromgff.gtf") (readGff3 (dataPath "a.gff3"))
+  c9 <- testFile "GFF3 to GTF takes ids from tree depth" (joinPath d "fromgff.gtf") "fromgff.gtf" c8
+  r1 <- @try (do
+    writeGtf (joinPath d "anon.gtf") (readGff3 (dataPath "anon.gff3")))
+  c10 <- testTrue "GTF writer rejects a feature with no gene_id" (isErr r1) c9
+  c11 <- testMissing "a failed write leaves no file behind" (joinPath d "anon.gtf") c10
+
+  printMsg "Gene models"
+  ms <- collectSource (readGff3Entries (dataPath "models.gff3"))
+  c27 <- testText "genes classified, with the reasons a gene is complex"
+    (@show (map entryTag ms)) "models-classes.json" c11
+  writeGff3Entries (joinPath d "models.gff3") (readGff3Entries (dataPath "models.gff3"))
+  c28 <- testFile "standard genes written back from the model" (joinPath d "models.gff3") "models-rt.gff3" c27
+  saveSource 0 (joinPath d "models.mlc") (readGff3Entries (dataPath "models.gff3"))
+  emit (textWriter (formatGffEntries 0)) (joinPath d "models.mlc") (joinPath d "models-mlc.gff3")
+  c29 <- testFile "gene models through a morloc stream file"
+    (joinPath d "models-mlc.gff3") "models-rt.gff3" c28
+  c30 <- testTrue "attrValues decodes a value"
+    (@show (attrValues "Name" "ID=g1;Name=Gene%3BOne,Two") == @show ["Gene;One", "Two"]) c29
+  c31 <- testTrue "attrValues of a missing key is empty" (length (attrValues "rank" "Name=x") == 0) c30
+  gtfEs <- collectSource (readGtfEntries (dataPath "a.gtf"))
+  gtfRoots <- collectSource (readGtf (dataPath "a.gtf"))
+  c32 <- testTrue "readGtfEntries classifies the trees readGtf reads"
+    (@show (map entryTag gtfEs) == @show (map entryTag (map gffEntry gtfRoots))) c31
+  convert readGtfEntries writeGff3Entries (dataPath "a.gtf") (joinPath d "gtf-entries.gff3")
+  convert readGff3Entries writeGtfEntries (joinPath d "gtf-entries.gff3") (joinPath d "gtf-entries.gtf")
+  ge <- collectSource (readGtfEntries (joinPath d "gtf-entries.gtf"))
+  c33 <- testTrue "GTF entries survive GFF3 and back"
+    (@show (map entryTag ge) == @show (map entryTag gtfEs)) c32
+
+  printMsg "Transcript models and genes of entries"
+  vs <- collectSource (readGff3Entries (dataPath "views.gff3"))
+  vroots <- collectSource (readGff3 (dataPath "views.gff3"))
+  let txIds = map (\m -> .ann m) (models ["chr0", "chr1"] vs)
+  c34 <- testTrue "entryTxModels and gffGeneInfo name the same transcripts"
+    (@show txIds == @show (concat (map (\g -> .txs g) (geneRows vroots)))) c33
+  c35 <- testTrue "transcripts of standard, CDS-only, complex and exon-only genes"
+    (@show txIds == @show ["t1", "g2", "g3", "g4", "t4b", "g5"]) c34
+  c36 <- testText "gene rows take names and biotypes from the gene, then its transcripts"
+    (@show (geneRows vroots)) "views-genes.json" c35
+  r5 <- @try (do
+    let x = models ["chr0"] vs
+    x)
+  c36a <- testTrue "a transcript on a sequence not in the list is an error" (isErr r5) c36
+  ges <- collectSource (readGtfEntries (dataPath "views.gtf"))
+  groots <- collectSource (readGtf (dataPath "views.gtf"))
+  let gIds = map (\m -> .ann m) (models ["chr1"] ges)
+  c37 <- testTrue "entryTxModels and gffGeneInfo agree on a GTF"
+    (@show gIds == @show (concat (map (\g -> .txs g) (geneRows groots)))) c36a
+  c37a <- testTrue "exon lines with an empty transcript_id make the gene its own transcript"
+    (@show gIds == @show ["gA", "tA"]) c37
+  printResult c37a
+
+-- Reference products.
+testReference :: <IO> Bool
+testReference = do
+  d <- makeOutDir
+  printMsg "Reference products"
+  names <- fastaNames (dataPath "ref.fa")
+  c1 <- testTrue "fastaNames takes the first word of each header"
+    (@show names == @show ["chrA", "chrB"]) (0, 0)
+  es <- collectSource (readGtfFilteredEntries names True (dataPath "ref.gtf"))
+  c2 <- testTrue "the filter drops lines off the genome and without a transcript_id" (length es == 2) c1
+  written <- writeTranscriptFasta (dataPath "ref.fa") names (models names es) (joinPath d "tx.fa")
+  c3 <- testFile "transcripts are spliced, minus strand reverse complemented" (joinPath d "tx.fa") "ref-tx.fa" c2
+  c4 <- testTrue "transcript ids come back in the order written" (@show written == @show ["t1", "t2"]) c3
+  roots <- collectSource (readGtfFiltered names True (dataPath "ref.gtf"))
+  let gRows = map (\g -> (.id g, .name g, .biotype g, .txs g)) (geneRows roots)
+  c5 <- testTrue "gffGeneInfo takes names and biotypes from the transcript lines"
+    (@show gRows == @show [("g1", "Alpha", "protein_coding", ["t1"]), ("g2", "g2", "lncRNA", ["t2"])]) c4
+  all <- collectSource (readGtfFilteredEntries names False (dataPath "ref.gtf"))
+  c6 <- testTrue "without the transcript_id check the gene line is kept" (length all == 2) c5
+  writeGff3 (joinPath d "interleaved.gff3") (readGtf (dataPath "interleaved.gtf"))
+  writeGff3 (joinPath d "grouped.gff3") (readGtf (dataPath "grouped.gtf"))
+  il <- readOut (joinPath d "interleaved.gff3")
+  gr <- readOut (joinPath d "grouped.gff3")
+  c7 <- testTrue "a GTF whose genes interleave reads as the same lines grouped by gene" (il == gr) c6
+  h <- openPairs [dataPath "r1.fq", dataPath "r1.fq"] [dataPath "r2.fq", dataPath "r2.fq"]
+  Ok twice <- reduce (\xs -> length xs) (\a b -> a + b) (\x -> x) (nextPairs h)
+  once <- collectSource (readFastqPairs (dataPath "r1.fq") (dataPath "r2.fq"))
+  c8 <- testTrue "a pull over two runs reads both, in order" (twice == 2 * length once) c7
+  bad <- openPairs [dataPath "r1.fq"] [dataPath "a.fa"]
+  r <- nextPairs bad
+  c9 <- testTrue "a pull reports a malformed mate file as Err" (isErr r) c8
+  hr <- openReads [dataPath "r1.fq", dataPath "r1.fq"]
+  Ok rtwice <- reduce (\xs -> length xs) (\a b -> a + b) (\x -> x) (nextReads hr)
+  c10 <- testTrue "a single-end pull over two runs reads both" (rtwice == 2 * length once) c9
+  badr <- openReads [dataPath "a.fa"]
+  rr <- nextReads badr
+  c11 <- testTrue "a single-end pull reports a malformed file as Err" (isErr rr) c10
+  lines <- collectSource (readGtfLines (dataPath "filter.gtf"))
+  ft <- collectSource (readGtfFiltered names True (dataPath "filter.gtf"))
+  ff <- collectSource (readGtfFiltered names False (dataPath "filter.gtf"))
+  c12 <- testTrue "trees of the lines gtffilter keeps are the trees the text filter reads"
+    (@show (gtfTrees (filterGtfLines names True lines)) == @show ft) c11
+  c13 <- testTrue "without the transcript check too"
+    (@show (gtfTrees (filterGtfLines names False lines)) == @show ff) c12
+  aLines <- collectSource (readGtfLines (dataPath "a.gtf"))
+  aTrees <- collectSource (readGtf (dataPath "a.gtf"))
+  c13b <- testTrue "the trees of a GTF's lines are the trees the GTF reader reads"
+    (@show (gtfTrees aLines) == @show aTrees) c13
+  ingest readFasta 1 (dataPath "ref.fa") (joinPath d "ref.mlc")
+  Ok gs <- (@open (joinPath d "ref.mlc") :: <IO> (Try Str (IStream NamedSeq)))
+  gnames <- writeFastaPull (joinPath d "ref-copy.fa") (@next gs)
+  c14 <- testTrue "writeFastaPull returns the names it writes"
+    (@show gnames == @show ["chrA", "chrB"]) c13b
+  c15 <- testFile "writeFastaPull writes the sequences as FASTA" (joinPath d "ref-copy.fa") "ref-copy.fa" c14
+  Ok ts <- (@open (joinPath d "ref.mlc") :: <IO> (Try Str (IStream NamedSeq)))
+  pw <- writeTranscriptFastaPull names (models names es) (joinPath d "tx-pull.fa") (@next ts)
+  c16 <- testFile "writeTranscriptFastaPull splices as writeTranscriptFasta does"
+    (joinPath d "tx-pull.fa") "ref-tx.fa" c15
+  c17 <- testTrue "writeTranscriptFastaPull returns the ids in the order written"
+    (@show pw == @show ["t1", "t2"]) c16
+  ingestReads 0 [dataPath "r1.fq", dataPath "r1.fq"] [dataPath "r2.fq", dataPath "r2.fq"] (joinPath d "runs.mlc")
+  Ok rp <- (@open (joinPath d "runs.mlc") :: <IO> (Try Str (IStream ReadPair)))
+  Ok np <- reduce (\xs -> length xs) (\a b -> a + b) (\x -> x) (@next rp)
+  c18 <- testTrue "ingestReads concatenates paired runs" (np == 2 * length once) c17
+  ingestReads 0 [dataPath "r1.fq"] [] (joinPath d "reads.mlc")
+  Ok rs <- (@open (joinPath d "reads.mlc") :: <IO> (Try Str (IStream SeqRead)))
+  Ok nr <- reduce (\xs -> length xs) (\a b -> a + b) (\x -> x) (@next rs)
+  c19 <- testTrue "ingestReads with no second mates stores reads" (nr == length once) c18
+  r20 <- @try (do
+    w <- writeTranscriptFasta (dataPath "ref.fa") ["chrA", "chrQ"] (models ["chrA", "chrB"] es) (joinPath d "bad-tx.fa")
+    w)
+  c20 <- testTrue "a model on a sequence the genome lacks is an error" (isErr r20) c19
+  wr <- writeTranscriptFasta (dataPath "ref.fa") ["chrB", "chrA"] (models ["chrB", "chrA"] es) (joinPath d "tx-rev.fa")
+  c21 <- testFile "sequence names in another order than the genome's splice the same"
+    (joinPath d "tx-rev.fa") "ref-tx.fa" c20
+  c22 <- testTrue "and return the names in genome order" (@show wr == @show ["t1", "t2"]) c21
+  printResult c22

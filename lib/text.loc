@@ -1,0 +1,39 @@
+module (*)
+
+import root
+import stream
+
+-- Text files built batch by batch
+----------------------------------
+--
+-- A formatter turns one batch into the text of a format (`formatFasta`); it
+-- is what `@render` applies to each batch of a streamed result, and
+-- `textWriter` makes a writer of it: `emit (textWriter formatFasta)` writes a
+-- morloc stream file as FASTA.
+
+--' Append text to a file
+--'
+--' As a new gzip member when the path ends in ".gz".
+appendText ::
+  --' File
+  --' @check.path w
+  Str ->
+  --' Text
+  Str ->
+  <IO> ()
+
+--' Create an empty file, replacing any file at the path
+resetFile ::
+  --' File
+  --' @check.path w
+  Str ->
+  <IO> ()
+
+--' A writer that formats each batch as text
+textWriter ::
+  --' Formatter of one batch
+  ([a] -> Str) ->
+  Writer a
+textWriter fmt path src = do
+  resetFile path
+  src (\xs -> appendText path (fmt xs))

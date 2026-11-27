@@ -1,0 +1,269 @@
+module (*)
+
+import root
+import stream
+import bio/bio
+
+-- FASTA and FASTQ
+------------------
+--
+-- Each format is a tag on the entry it holds (`Fasta NamedSeq`), and its
+-- instance of `StreamFormattable` is implemented natively. The readers and
+-- writers below are those instances at the untagged entries; they are what a
+-- pipeline uses, at its ends: `ingest readFasta` makes a morloc stream file,
+-- `emit writeFasta` writes one back. Readers accept gzip transparently.
+
+--' A value read from or written as FASTA
+newtype Fasta a = a deriving (Packable)
+
+--' A value read from or written as FASTQ
+newtype Fastq a = a deriving (Packable)
+
+instance StreamFormattable (Fasta NamedSeq)
+
+instance StreamFormattable (Fastq SeqRead)
+
+--' Read FASTA (plain or gzip)
+readFasta :: Reader NamedSeq
+readFasta path = unpackReader (readFormat :: Reader (Fasta NamedSeq)) path
+
+--' Write FASTA, gzip when the path ends in ".gz"
+writeFasta :: Writer NamedSeq
+writeFasta path = packWriter (writeFormat :: Writer (Fasta NamedSeq)) path
+
+--' Read FASTQ (plain or gzip)
+readFastq :: Reader SeqRead
+readFastq path = unpackReader (readFormat :: Reader (Fastq SeqRead)) path
+
+--' Write FASTQ, gzip when the path ends in ".gz"
+writeFastq :: Writer SeqRead
+writeFastq path = packWriter (writeFormat :: Writer (Fastq SeqRead)) path
+
+--' Convert a FASTA file into a stream file of sequences
+ingestFasta ::
+  CompressionLevel ->
+  --' FASTA file (plain or gzip)
+  --' @check.path r
+  Str ->
+  --' Output stream file
+  --' @check.path w
+  Str ->
+  <IO> ()
+ingestFasta level input output = ingest readFasta level input output
+
+--' Convert a FASTQ file into a stream file of reads
+ingestFastq ::
+  CompressionLevel ->
+  --' FASTQ file (plain or gzip)
+  --' @check.path r
+  Str ->
+  --' Output stream file
+  --' @check.path w
+  Str ->
+  <IO> ()
+ingestFastq level input output = ingest readFastq level input output
+
+--' FASTA text, sequence lines wrapped at 60
+formatFasta :: [NamedSeq] -> Str
+
+--' FASTQ text
+formatFastq :: [SeqRead] -> Str
+
+--' Drop the qualities from a read
+readBases :: SeqRead -> NamedSeq
+readBases x = {ann = .ann x, bases = .bases.bases x}
+
+--' The name of each sequence of a FASTA file, in order
+--'
+--' A name is the header up to the first whitespace.
+fastaNames ::
+  --' FASTA file (plain or gzip)
+  --' @check.path r
+  Str ->
+  <IO> [Str]
+
+
+-- Paired-end FASTQ
+-------------------
+--
+-- Read layout is a property of a stream, not of each read. A single-end
+-- sample is a `Source r`; a paired-end sample is a `Source (r, r)`, one
+-- tuple per fragment, mates in order. Runs of one sample share a layout
+-- (nf-core enforces this); different samples may differ. Steps that can
+-- break a pair (trimming, filtering) return the orphaned mates as a
+-- separate stream rather than mixing layouts in one. A paired run is two
+-- files, so it has a reader and writer of its own rather than a format.
+
+--' Read the fragments of a paired-end run from its mate files
+--'
+--' One tuple per fragment. Mates are paired by position; a count mismatch is
+--' an error.
+readFastqPairs ::
+  --' First-mate FASTQ file (plain or gzip)
+  --' @check.path r
+  Str ->
+  --' Second-mate FASTQ file (plain or gzip)
+  --' @check.path r
+  Str ->
+  Sink ReadPair ->
+  <IO> ()
+
+--' Write a stream of fragments to two mate files
+writeFastqPairs ::
+  --' Output first-mate FASTQ file
+  --' @check.path w
+  Str ->
+  --' Output second-mate FASTQ file
+  --' @check.path w
+  Str ->
+  Source ReadPair ->
+  <IO> ()
+
+--' Convert a paired-end run into a stream file of fragments
+ingestFastqPairs ::
+  CompressionLevel ->
+  --' First-mate FASTQ file (plain or gzip)
+  --' @check.path r
+  Str ->
+  --' Second-mate FASTQ file (plain or gzip)
+  --' @check.path r
+  Str ->
+  --' Output stream file
+  --' @check.path w
+  Str ->
+  <IO> ()
+ingestFastqPairs level path1 path2 out = saveSource level out (readFastqPairs path1 path2)
+
+
+-- Pulls over FASTQ text
+------------------------
+
+--' Open the read pairs of paired FASTQ runs as a pull
+--'
+--' The runs (plain or gzip) are read in order: `nextPairs h` returns the
+--' next batch, `Ok []` at the end, and `Err` on a malformed file or mates
+--' that differ in number. Returns a handle.
+openPairs ::
+  --' First-mate FASTQ file of each run
+  [Str] ->
+  --' Second-mate FASTQ file of each run
+  [Str] ->
+  <IO> Int
+
+-- The native step of `nextPairs`: returns (ok, error, pairs).
+nextPairsNative :: Int -> <IO> (Bool, Str, [ReadPair])
+
+--' The next batch of read pairs
+nextPairs ::
+  --' Handle (`openPairs`)
+  Int ->
+  Pull ReadPair
+nextPairs h = do
+  r <- nextPairsNative h
+  ? .0 r = Ok (.2 r) : Err (.1 r)
+
+--' Open the reads of single-end FASTQ runs as a pull
+--'
+--' The runs (plain or gzip) are read in order, as `openPairs` does. Returns
+--' a handle.
+openReads ::
+  --' FASTQ file of each run
+  [Str] ->
+  <IO> Int
+
+-- The native step of `nextReads`: returns (ok, error, reads).
+nextReadsNative :: Int -> <IO> (Bool, Str, [SeqRead])
+
+--' The next batch of reads
+nextReads ::
+  --' Handle (`openReads`)
+  Int ->
+  Pull SeqRead
+nextReads h = do
+  r <- nextReadsNative h
+  ? .0 r = Ok (.2 r) : Err (.1 r)
+
+--' Convert a sample's FASTQ runs into a stream file
+--'
+--' The runs are concatenated in order into a stream of read pairs, or of
+--' reads when there are no second mates.
+--' @epilogue
+--' Examples:
+--'   ingestReads '["a_1.fq.gz"]' '["a_2.fq.gz"]' a.mlc
+--'   ingestReads --compression-level 1 '["b.fq.gz"]' '[]' b.mlc
+ingestReads ::
+  CompressionLevel ->
+  --' First-mate FASTQ of each run (plain or gzip)
+  --' @form list
+  [Str] ->
+  --' Second-mate FASTQ of each run; none for single-end reads
+  --' @form list
+  [Str] ->
+  --' Output stream file
+  --' @check.path w
+  Str ->
+  <IO> ()
+ingestReads level mates1 mates2 out = do
+  ? length mates2 > 0 = do
+      h <- openPairs mates1 mates2
+      savePull level out (nextPairs h)
+  : do
+      h <- openReads mates1
+      savePull level out (nextReads h)
+
+--' Write the sequences a pull yields as FASTA
+--'
+--' Returns their names (header up to the first whitespace), in order.
+writeFastaPull ::
+  --' Output FASTA file
+  --' @check.path w
+  Str ->
+  --' Sequences
+  Pull NamedSeq ->
+  <IO> [Str]
+writeFastaPull path pull = writeFastaPullNative path (pullTriple pull)
+
+-- The native driver of `writeFastaPull`.
+writeFastaPullNative :: Str -> <IO> (Bool, Str, [NamedSeq]) -> <IO> [Str]
+
+
+-- Transcript sequences
+-----------------------
+
+--' Write every transcript's spliced sequence as FASTA
+--'
+--' Reads the genome once. A model's `mapping.dst` indexes the sequence
+--' names (as `seqIndices` gives it), and a genome record is matched by its
+--' name (the header's first word); the model's `ann` names the output
+--' record. Returns the names in the order written: genome order, then model
+--' order within a sequence. A model on a sequence the genome lacks is an
+--' error.
+writeTranscriptFasta ::
+  --' Genome FASTA file (plain or gzip)
+  --' @check.path r
+  Str ->
+  --' Sequence names the models' `mapping.dst` index
+  [Str] ->
+  [TxModel Str] ->
+  --' Output FASTA file
+  --' @check.path w
+  Str ->
+  <IO> [Str]
+
+--' Write spliced transcripts as FASTA, the genome from a pull
+--'
+--' As `writeTranscriptFasta`, with the genome's sequences from a pull.
+writeTranscriptFastaPull ::
+  --' Sequence names the models' `mapping.dst` index
+  [Str] ->
+  [TxModel Str] ->
+  --' Output FASTA file
+  --' @check.path w
+  Str ->
+  --' The genome's sequences
+  Pull NamedSeq ->
+  <IO> [Str]
+writeTranscriptFastaPull names models out pull = writeTranscriptFastaPullNative names models out (pullTriple pull)
+
+-- The native driver of `writeTranscriptFastaPull`.
+writeTranscriptFastaPullNative :: [Str] -> [TxModel Str] -> Str -> <IO> (Bool, Str, [NamedSeq]) -> <IO> [Str]

@@ -1,0 +1,13 @@
+impl	step	input_mib	seconds	peak_rss_mib	peak_disk_mib	written_mib
+cpp	ingest-fasta	97.0	0.88	191	28.2	28.2
+cpp	ingest-fastq-pairs	623.9	5.93	208	293.7	293.7
+cpp	ingest-gff3	1.0	0.14	25	0.1	0.1
+cpp	ingest-gtf	1.4	0.12	29	0.2	0.2
+cpp	write-fastq-pairs	293.7	2.40	189	623.9	623.9
+cpp	write-gff3	0.1	0.04	25	1.0	1.0
+rust	ingest-fasta	97.0	0.65	194	28.2	28.2
+rust	ingest-fastq-pairs	623.9	4.77	208	293.7	293.7
+rust	ingest-gff3	1.0	0.08	25	0.1	0.1
+rust	ingest-gtf	1.4	0.10	27	0.2	0.2
+rust	write-fastq-pairs	293.7	1.68	173	623.9	623.9
+rust	write-gff3	0.1	0.04	25	1.0	1.0
