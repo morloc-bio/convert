@@ -6,8 +6,8 @@
 --' writer at the untagged type, for `ingest`, `emit` and `convert` from the
 --' `stream` module. Format-specific records (`GffNode`, `GtfLine`, the BED
 --' records) and the views that turn them into bio's types
---' (`entryTxModels`, `gffGeneInfo`) live here too. Implementations:
---' convert-rust, convert-cpp.
+--' (`entryTxModels`, `gffGeneInfo`) live here too.
+
 module convert (*)
 
 import root

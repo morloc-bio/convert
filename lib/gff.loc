@@ -1,5 +1,10 @@
 module (*)
 
+import root
+import stream
+import bio/bio
+
+
 --' What a gene line of a GFF3 or GTF states
 record GffGeneAnn where
   --' Sequence name
@@ -132,10 +137,6 @@ record Complexity where
   --' An empty ID means "no transcript line".
   anonymousTranscript :: Bool
 
-
-import root
-import stream
-import bio/bio
 
 -- Annotation entries
 ---------------------
