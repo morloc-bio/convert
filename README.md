@@ -27,9 +27,9 @@ cat > tools.loc << 'EOF'
 module tools (names, toFasta, genes, splice)
 
 import root
-import bio
-import convert
-import convert-rust
+import bio/bio
+import bio/convert
+import bio/convert-rust
 
 --' Names of the sequences in a FASTA file
 names :: Str -> <IO> [Str]
